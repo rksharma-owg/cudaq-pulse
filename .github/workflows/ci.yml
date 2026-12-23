@@ -9,7 +9,7 @@ name: ci
 # job alone; the pull_request event runs every job but gpu.
 on:
   push:
-    branches: [main, "pull-request/[0-9]+"]
+    branches: [main, validation/1161-current-main, "pull-request/[0-9]+"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -54,6 +54,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify contribution and current upstream base
+        shell: bash
+        run: |
+          candidate=144b5766339f8536771992442f74b9e6fc6691da
+          baseline=8fb9b40256a3330652d7dbbacbfeb4e1066f8273
+          git log -2 --format='%H %P %s'
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git rev-parse HEAD~3)" = "$baseline"
+          git diff --exit-code "$candidate" HEAD -- . ':(exclude).github/workflows/ci.yml' ':(exclude).github/workflows/docs.yml' ':(exclude).github/workflows/sanitizers.yml' ':(exclude).github/actions/mlir-toolchain/action.yml'
+          git diff --check "$baseline" "$candidate"
       - id: kind
         uses: ./.github/actions/changes
 
@@ -558,9 +568,10 @@ jobs:
         run: |
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ] \
-            && [ "$PERF_BASELINE" != true ]; then
-            base="$(git merge-base HEAD origin/main)"
+          repository="$GITHUB_REPOSITORY"
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-current-main ] && [ "$PERF_BASELINE" != true ]; then
+            base=8fb9b40256a3330652d7dbbacbfeb4e1066f8273
+            export GITHUB_REPOSITORY=NVIDIA/cudaq-pulse
           fi
           strict=yes
           baseline=benchmarks/baselines/perf_gate.json
@@ -572,6 +583,7 @@ jobs:
             if [ -f perf-gate/main/perf_gate.json ]; then baseline=perf-gate/main/perf_gate.json; fi
             anchor=benchmarks/baselines/perf_gate.json
           fi
+          export GITHUB_REPOSITORY="$repository"
           uv run --no-sync python tools/perf-gate.py --baseline "$baseline" ${anchor:+--anchor "$anchor"} \
             ${strict:+--strict} ${base:+--base-commit "$base"} \
             --base-measured perf-gate/base \
@@ -646,8 +658,8 @@ jobs:
         run: |
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
-            base="$(git merge-base HEAD origin/main)"
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-current-main ]; then
+            base=8fb9b40256a3330652d7dbbacbfeb4e1066f8273
           fi
           if [ -n "$base" ]; then
             uv run --no-sync python tools/perf-gate.py --base-commit "$base" --base-only perf-gate/base
