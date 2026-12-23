@@ -26,8 +26,8 @@ runs:
         candidate=f3c7a6dceb38d2cfda2b5633dfd7f958755808a6
         baseline=fa9d420576790a7608f43312c0016fe130315d88
         git log -3 --format='%H %P %s'
-        test "$(git rev-parse HEAD^)" = "$candidate"
-        test "$(git rev-parse HEAD~3)" = "$baseline"
+        test "$(git rev-parse HEAD~2)" = "$candidate"
+        test "$(git rev-parse HEAD~4)" = "$baseline"
         git diff --exit-code "$candidate" HEAD -- CHANGELOG.md core tests tools uv.lock
         git diff --check "$baseline" "$candidate"
     - id: kind

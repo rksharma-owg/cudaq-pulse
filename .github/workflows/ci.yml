@@ -9,7 +9,7 @@ name: ci
 # job alone; the pull_request event runs every job but gpu.
 on:
   push:
-    branches: [main, "pull-request/[0-9]+"]
+    branches: [main, validation/1161-dec23, "pull-request/[0-9]+"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -558,7 +558,7 @@ jobs:
         run: |
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ] \
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-dec23 ] \
             && [ "$PERF_BASELINE" != true ]; then
             base=fa9d420576790a7608f43312c0016fe130315d88
           fi
@@ -646,7 +646,7 @@ jobs:
         run: |
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-dec23 ]; then
             base=fa9d420576790a7608f43312c0016fe130315d88
           fi
           if [ -n "$base" ]; then

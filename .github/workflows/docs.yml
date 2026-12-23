@@ -9,7 +9,7 @@ name: docs
 
 on:
   push:
-    branches: [main]
+    branches: [main, validation/1161-dec23]
   pull_request:
   workflow_dispatch:
 
