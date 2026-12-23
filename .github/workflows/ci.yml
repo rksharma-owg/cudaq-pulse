@@ -560,7 +560,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ] \
             && [ "$PERF_BASELINE" != true ]; then
-            base="$(git merge-base HEAD origin/main)"
+            base=fa9d420576790a7608f43312c0016fe130315d88
           fi
           strict=yes
           baseline=benchmarks/baselines/perf_gate.json
@@ -568,7 +568,7 @@ jobs:
           if [ "$PERF_BASELINE" = true ]; then
             strict=
           else
-            python3 tools/perf-gate-main-baseline.py perf-gate/main/perf_gate.json "$base"
+            GITHUB_REPOSITORY=NVIDIA/cudaq-pulse python3 tools/perf-gate-main-baseline.py perf-gate/main/perf_gate.json "$base"
             if [ -f perf-gate/main/perf_gate.json ]; then baseline=perf-gate/main/perf_gate.json; fi
             anchor=benchmarks/baselines/perf_gate.json
           fi
@@ -647,7 +647,7 @@ jobs:
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
-            base="$(git merge-base HEAD origin/main)"
+            base=fa9d420576790a7608f43312c0016fe130315d88
           fi
           if [ -n "$base" ]; then
             uv run --no-sync python tools/perf-gate.py --base-commit "$base" --base-only perf-gate/base
