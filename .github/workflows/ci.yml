@@ -9,7 +9,7 @@ name: ci
 # job alone; the pull_request event runs every job but gpu.
 on:
   push:
-    branches: [main, validation/1161-current-main, "pull-request/[0-9]+"]
+    branches: [main, validation/1161-matrix, "pull-request/[0-9]+"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -60,8 +60,8 @@ jobs:
           candidate=144b5766339f8536771992442f74b9e6fc6691da
           baseline=8fb9b40256a3330652d7dbbacbfeb4e1066f8273
           git log -2 --format='%H %P %s'
-          test "$(git rev-parse HEAD^)" = "$candidate"
-          test "$(git rev-parse HEAD~3)" = "$baseline"
+          test "$(git rev-parse HEAD~2)" = "$candidate"
+          test "$(git rev-parse HEAD~4)" = "$baseline"
           git diff --exit-code "$candidate" HEAD -- . ':(exclude).github/workflows/ci.yml' ':(exclude).github/workflows/docs.yml' ':(exclude).github/workflows/sanitizers.yml' ':(exclude).github/actions/mlir-toolchain/action.yml'
           git diff --check "$baseline" "$candidate"
       - id: kind
@@ -568,8 +568,12 @@ jobs:
         run: |
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ] \
+            && [ "$PERF_BASELINE" != true ]; then
+            base="$(git merge-base HEAD origin/main)"
+          fi
           repository="$GITHUB_REPOSITORY"
-          if [ "$GITHUB_REF" = refs/heads/validation/1161-current-main ] && [ "$PERF_BASELINE" != true ]; then
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-matrix ] && [ "$PERF_BASELINE" != true ]; then
             base=8fb9b40256a3330652d7dbbacbfeb4e1066f8273
             export GITHUB_REPOSITORY=NVIDIA/cudaq-pulse
           fi
@@ -658,7 +662,10 @@ jobs:
         run: |
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
-          if [ "$GITHUB_REF" = refs/heads/validation/1161-current-main ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            base="$(git merge-base HEAD origin/main)"
+          fi
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-matrix ]; then
             base=8fb9b40256a3330652d7dbbacbfeb4e1066f8273
           fi
           if [ -n "$base" ]; then
