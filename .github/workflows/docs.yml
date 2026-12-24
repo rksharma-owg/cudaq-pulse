@@ -9,7 +9,7 @@ name: docs
 
 on:
   push:
-    branches: [main]
+    branches: [main, validation/1161-linux-c980ff0]
   pull_request:
   workflow_dispatch:
 
@@ -35,6 +35,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify contribution and current upstream base
+        shell: bash
+        run: |
+          candidate=8504c17a3291e4c6a3d866e746bddd9d85bdd719
+          baseline=c980ff093556bb38637be61a0a73ab88d2ba616d
+          git log -2 --format='%H %P %s'
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git rev-parse HEAD~3)" = "$baseline"
+          git diff --exit-code "$candidate" HEAD -- . ':(exclude).github/workflows/fork-linux-1161.yml' ':(exclude).github/workflows/docs.yml' ':(exclude).github/workflows/sanitizers.yml' ':(exclude).github/actions/mlir-toolchain/action.yml'
+          git diff --check "$baseline" "$candidate"
       - id: kind
         uses: ./.github/actions/changes
 
