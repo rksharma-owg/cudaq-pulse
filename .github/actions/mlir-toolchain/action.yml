@@ -34,7 +34,7 @@ runs:
         archive="$(python3 tools/fetch-mlir-toolchain.py --print-archive-name ${args[@]+"${args[@]}"})"
         tag="$(python3 -c 'import json; print(json.load(open("tools/mlir-toolchain.lock.json"))["release_tag"])')"
         mkdir -p .cache/mlir/downloads
-        gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+        gh release download "$tag" --repo NVIDIA/cudaq-pulse \
           --pattern "$archive" --dir .cache/mlir/downloads --clobber
         if [[ "$UNPACK" == "true" ]]; then
           python3 tools/fetch-mlir-toolchain.py ${args[@]+"${args[@]}"}
