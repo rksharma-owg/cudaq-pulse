@@ -9,7 +9,7 @@ name: ci
 # job alone; the pull_request event runs every job but gpu.
 on:
   push:
-    branches: [main, "pull-request/[0-9]+"]
+    branches: [main, validation/1161-matrix-aa9c24a, "pull-request/[0-9]+"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -54,6 +54,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify contribution and current upstream base
+        shell: bash
+        run: |
+          candidate=9d4fdf45c67824f6a9cf2c88cbe9fe4e6d17a6df
+          baseline=aa9c24a03f710ace178368438315f0b3d38b2cca
+          git log -2 --format='%H %P %s'
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git rev-parse HEAD~3)" = "$baseline"
+          git diff --exit-code "$candidate" HEAD -- . ':(exclude).github/workflows/ci.yml' ':(exclude).github/workflows/docs.yml' ':(exclude).github/workflows/sanitizers.yml' ':(exclude).github/actions/mlir-toolchain/action.yml'
+          git diff --check "$baseline" "$candidate"
       - id: kind
         uses: ./.github/actions/changes
 
@@ -562,6 +572,11 @@ jobs:
             && [ "$PERF_BASELINE" != true ]; then
             base="$(git merge-base HEAD origin/main)"
           fi
+          repository="$GITHUB_REPOSITORY"
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-matrix-aa9c24a ] && [ "$PERF_BASELINE" != true ]; then
+            base=aa9c24a03f710ace178368438315f0b3d38b2cca
+            export GITHUB_REPOSITORY=NVIDIA/cudaq-pulse
+          fi
           strict=yes
           baseline=benchmarks/baselines/perf_gate.json
           anchor=
@@ -572,6 +587,7 @@ jobs:
             if [ -f perf-gate/main/perf_gate.json ]; then baseline=perf-gate/main/perf_gate.json; fi
             anchor=benchmarks/baselines/perf_gate.json
           fi
+          export GITHUB_REPOSITORY="$repository"
           uv run --no-sync python tools/perf-gate.py --baseline "$baseline" ${anchor:+--anchor "$anchor"} \
             ${strict:+--strict} ${base:+--base-commit "$base"} \
             --base-measured perf-gate/base \
@@ -648,6 +664,9 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
             base="$(git merge-base HEAD origin/main)"
+          fi
+          if [ "$GITHUB_REF" = refs/heads/validation/1161-matrix-aa9c24a ]; then
+            base=aa9c24a03f710ace178368438315f0b3d38b2cca
           fi
           if [ -n "$base" ]; then
             uv run --no-sync python tools/perf-gate.py --base-commit "$base" --base-only perf-gate/base
