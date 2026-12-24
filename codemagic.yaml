@@ -1,0 +1,85 @@
+workflows:
+  cudaq-pulse-1161-macos-arm:
+    name: CUDA-Q Pulse 1161 macOS ARM preflight
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+    scripts:
+      - name: Verify source and run the complete macOS ARM CI checks
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+
+          candidate=8504c17a3291e4c6a3d866e746bddd9d85bdd719
+          baseline=c980ff093556bb38637be61a0a73ab88d2ba616d
+          checkout="$(pwd -P)"
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --no-tags --deepen=4 origin validation/1161-codemagic-c980ff0
+          fi
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git rev-parse "$candidate~2")" = "$baseline"
+          git diff --exit-code "$candidate" HEAD -- . ':(exclude)codemagic.yaml'
+          git diff --check "$baseline" "$candidate"
+
+          test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
+          clang --version
+          git log -3 --format='%H %P %s'
+
+          run_dir="$(mktemp -d)"
+          git worktree add --detach "$run_dir/source" "$candidate"
+          cd "$run_dir/source"
+          test "$(git rev-parse HEAD)" = "$candidate"
+          mkdir -p "$checkout/ci-artifacts"
+
+          python3 -m venv "$run_dir/bootstrap"
+          "$run_dir/bootstrap/bin/python" -m pip install 'uv==0.11.28'
+          export PATH="$run_dir/bootstrap/bin:$PATH"
+          uv --version
+          uv sync --locked --python 3.12
+          uv run --no-sync python --version
+          uv run --no-sync python tools/fetch-mlir-toolchain.py
+
+          export MACOSX_DEPLOYMENT_TARGET=11.0
+          uv run --no-sync cmake --preset dev
+          uv run --no-sync cmake --build build/dev
+          uv run --no-sync cmake --build build/dev --target check-pulse-mlir check-pulse-runtime
+
+          export PYTHONPATH="$run_dir/source/build/dev/python"
+          export MYPYPATH="$PYTHONPATH"
+          (
+            cd build/dev
+            OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+              PYTEST_ADDOPTS='--durations=30 --level 2 -n auto --dist worksteal' \
+              uv run --no-sync python ../../tests/_run.py ../../tests -q -m 'not gpu' \
+              --shard=1/1 --durations-log="$checkout/ci-artifacts/durations.tsv"
+          )
+
+          uv run --no-sync python tests/_sources.py copy "$run_dir/wheel-tests"
+          (
+            cd "$run_dir/wheel-tests"
+            uv run --no-sync --project "$run_dir/source" python -m pytest --collect-only \
+              -q -m 'not gpu' --level 2 > "$checkout/ci-artifacts/wheel-collection.txt" \
+              || { tail -40 "$checkout/ci-artifacts/wheel-collection.txt"; exit 1; }
+          )
+          uv run --no-sync python tools/check-pass-lit-tests.py build/dev/bin/cudaq-pulse-opt
+          uv run --no-sync python tools/check-limited-api.py build/dev
+          uv run --no-sync python tools/check-native-exports.py build/dev/python --max-exports 8
+          uv run --no-sync mypy -p cudaq_pulse
+          uv run --no-sync python -m mypy.stubtest cudaq_pulse --allowlist tools/stubtest-allowlist.txt
+          uv run --no-sync mypy --strict --warn-unused-ignores tests/typing/public_api.py
+          uv run --no-sync python benchmarks/compiler/compile_time.py --iterations 5
+          uv run --no-sync python benchmarks/compiler/mlir_pipeline_bench.py --repeats 2
+          uv run --no-sync python benchmarks/simulation/qec_scaling.py --distances 3 5 --repeats 1
+          uv run --no-sync python benchmarks/simulation/simulate_scaling.py --repeats 1 --qudits 1 --levels 2 --rounds 2 --shots 1
+          uv run --no-sync python benchmarks/simulation/sweep_batching.py --members 41 401
+          uv run --no-sync python benchmarks/simulation/sweep_batching.py --members 20 --registers 2q-2l 2q 3q-2l 3q
+          uv run --no-sync python benchmarks/compiler/controller_export.py --small
+          uv run --no-sync python -m pytest tests/test_perf_guard.py --run-benchmarks -m scaling -q
+          if ! uv run --no-sync python -m pytest tests/test_perf_guard.py --run-benchmarks -m 'benchmark and not scaling' -q; then
+            echo 'Advisory only: performance baseline check failed, as classified in upstream CI.'
+          fi
+    artifacts:
+      - ci-artifacts/**
